@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>EduMatch - Student Grade Analysis System</title>
+
+    <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body>
+
+    <!-- NOTIFIKASI EDUMATCH -->
+<div id="notificationOverlay" class="notification-overlay">
+
+    <div class="notification-box">
+
+        <div id="notificationIcon" class="notification-icon">
+            ⚠️
+        </div>
+
+        <div class="notification-content">
+
+            <h3 id="notificationTitle">
+                Peringatan
+            </h3>
+
+            <p id="notificationMessage">
+                Pesan notifikasi
+            </p>
+
+        </div>
+
+       <button
+    type="button"
+    onclick="closeNotification()">
+    OK
+</button>
+
+    </div>
+
+</div>
+
+    <!-- ================= HEADER ================= -->
+
+    <header class="header">
+
+        <div class="header-text">
+
+            <h1> EduMatch - Analisis Nilai Siswa</h1>
+
+            <p>Student Grade Analysis System</p>
+
+        </div>
+
+    </header>
+
+
+    <!-- ================= LAYOUT ================= -->
+
+    <div class="app-layout">
+
+
+        <!-- ================= SIDEBAR ================= -->
+
+        <aside class="sidebar">
+
+            <nav class="menu">
+
+               <button class="menu-button active" onclick="showPage('dashboard')">
+     <span>Dashboard</span>
+</button>
+
+               <button class="menu-button" onclick="showPage('analisis')">
+     <span>Analisis Nilai</span>
+</button>
+
+       <button class="menu-button" onclick="showPage('riwayat')">
+     <span>Riwayat Analisis</span>
+</button>
+                <div class="menu-space"></div>
+
+               <button class="menu-button" onclick="keluarAplikasi()">
+    <span>Keluar</span>
+</button>
+            </nav>
+
+        </aside>
+
+
+        <!-- ================= MAIN CONTENT ================= -->
+
+        <main class="main-content">
+
+
+            <!-- ================= DASHBOARD ================= -->
+
+        <section id="dashboard" class="dashboard page active">
+
+
+                <!-- BANNER -->
+
+                <div class="banner">
+
+                    <div class="banner-logo">
+
+                        <img
+                            src="assets/logo_smaga.jpeg"
+                            alt="Logo SMA Negeri 3 Jombang"
+                        >
+
+                    </div>
+
+
+                    <div class="banner-text">
+
+                        <h2>EduMatch</h2>
+
+                        <p class="banner-subtitle">
+                            Student Grade Analysis System
+                        </p>
+
+                        <p class="school-name">
+                            SMA Negeri 3 Jombang
+                        </p>
+
+                    </div>
+
+
+                    <div class="clock">
+
+                        <span id="jam">
+                            00:00:00
+                        </span>
+
+                    </div>
+
+                </div>
+
+
+                <!-- PROFIL SEKOLAH -->
+
+                <div class="card profile-card">
+
+
+                    <div class="profile-information">
+
+                        <h2>PROFIL SEKOLAH</h2>
+
+
+                        <div class="school-data">
+
+                            <p>
+                                <strong>Nama</strong>
+                                <span>: SMA Negeri 3 Jombang</span>
+                            </p>
+
+                            <p>
+                                <strong>NPSN</strong>
+                                <span>: 20503413</span>
+                            </p>
+
+                            <p>
+                                <strong>NSS</strong>
+                                <span>: 301050401061</span>
+                            </p>
+
+
+                            <br>
+
+
+                            <p>
+                                <strong>Alamat</strong>
+                                <span>: JL. DR. SUTOMO 75 JOMBANG</span>
+                            </p>
+
+                            <p>
+                                <strong>Kode Pos</strong>
+                                <span>: 61419</span>
+                            </p>
+
+                            <p>
+                                <strong>Telepon</strong>
+                                <span>: (0321) 861439</span>
+                            </p>
+
+
+                            <br>
+
+
+                            <p>
+                                <strong>Kelurahan</strong>
+                                <span>: Jombatan</span>
+                            </p>
+
+                            <p>
+                                <strong>Kecamatan</strong>
+                                <span>: Kec. Jombang</span>
+                            </p>
+
+                            <p>
+                                <strong>Kabupaten</strong>
+                                <span>: Kab. Jombang</span>
+                            </p>
+
+                            <p>
+                                <strong>Provinsi</strong>
+                                <span>: Prov. Jawa Timur</span>
+                            </p>
+
+
+                            <br>
+
+
+                            <p>
+                                <strong>Website</strong>
+                                <span>: www.sman3jombang.sch.id</span>
+                            </p>
+
+                            <p>
+                                <strong>Email</strong>
+                                <span>: kantor@sman3jombang.sch.id</span>
+                            </p>
+
+
+                            <br>
+
+
+                            <p>
+                                <strong>Kepala Sekolah</strong>
+                                <span>: Saidun, S.Pd, M.M.Pd</span>
+                            </p>
+
+                            <p>
+                                <strong>NIP Kepsek</strong>
+                                <span>: 197105252001121003</span>
+                            </p>
+
+
+                            <br>
+
+
+                            <h3>Visi :</h3>
+
+                            <p>
+                                BERIMTAQ, TERDIDIK, BERBUDAYA LINGKUNGAN,
+                                DAN UNGGUL DALAM MUTU.
+                            </p>
+
+
+                            <h3>Misi :</h3>
+
+                            <ul>
+
+                                <li>
+                                    Melaksanakan program pendidikan dan pembinaan
+                                    yang mengacu pada sistem nilai moral, agama,
+                                    dan budaya masyarakat.
+                                </li>
+
+                                <li>
+                                    Meningkatkan mutu pembelajaran untuk semua
+                                    mata pelajaran.
+                                </li>
+
+                                <li>
+                                    Menumbuhkembangkan minat baca peserta didik
+                                    dan warga sekolah.
+                                </li>
+
+                                <li>
+                                    Meningkatkan kemampuan berbahasa asing dan
+                                    Bahasa Inggris bagi peserta didik dan guru.
+                                </li>
+
+                                <li>
+                                    Menumbuhkembangkan budaya bersih dan sadar
+                                    terhadap lingkungan.
+                                </li>
+
+                                <li>
+                                    Menumbuhkembangkan budaya berperilaku yang
+                                    sopan dan santun.
+                                </li>
+
+                                <li>
+                                    Menciptakan kultur sekolah Adiwiyata yang
+                                    mendukung sekolah efektif, nyaman dan bermutu.
+                                </li>
+
+                                <li>
+                                    Meningkatkan nilai rata-rata Penilaian Nasional.
+                                </li>
+
+                                <li>
+                                    Meningkatkan jumlah lulusan yang diterima
+                                    di perguruan tinggi negeri.
+                                </li>
+
+                                <li>
+                                    Meningkatkan jumlah peserta didik yang lolos
+                                    dalam seleksi Olimpiade Mata Pelajaran.
+                                </li>
+
+                            </ul>
+
+                        </div>
+
+                    </div>
+
+
+                    <!-- SLIDESHOW -->
+
+                    <div class="slideshow">
+
+                        <img
+                            id="slide-image"
+                            src="assets/header.jpeg"
+                            alt="Foto SMA Negeri 3 Jombang"
+                        >
+
+                        <div class="slide-indicator">
+
+                            <span class="dot active"></span>
+                            <span class="dot"></span>
+                            <span class="dot"></span>
+                            <span class="dot"></span>
+                            <span class="dot"></span>
+                            <span class="dot"></span>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+
+                <!-- TENTANG EDUMATCH -->
+
+                <div class="card about-card">
+
+                    <h2>Tentang EduMatch</h2>
+
+                    <p>
+                        EduMatch merupakan aplikasi desktop berbasis Java Swing
+                        yang digunakan untuk menganalisis nilai siswa.
+                        Aplikasi menghitung rata-rata, menentukan predikat,
+                        menemukan nilai terbaik, serta memberikan saran belajar.
+                    </p>
+
+                </div>
+
+
+                <!-- FITUR -->
+
+                <div class="card feature-container">
+
+                    <div class="feature-card">
+
+                        <h3> Input Data</h3>
+
+                        <p>
+                            Mengisi data siswa dan nilai.
+                        </p>
+
+                    </div>
+
+
+                    <div class="feature-card">
+
+                        <h3> Analisis</h3>
+
+                        <p>
+                            Menghitung rata-rata nilai.
+                        </p>
+
+                    </div>
+
+
+                    <div class="feature-card">
+
+                        <h3> Predikat</h3>
+
+                        <p>
+                            Menentukan predikat akademik.
+                        </p>
+
+                    </div>
+
+
+                    <div class="feature-card">
+
+                        <h3> Saran</h3>
+
+                        <p>
+                            Memberikan rekomendasi belajar.
+                        </p>
+
+                    </div>
+
+                </div>
+
+
+                <!-- FOOTER -->
+
+                <footer class="footer">
+
+                    © <strong>2026 EduMatch</strong> |
+                    Student Grade Analysis System
+
+                    <br>
+
+                    <strong>APP VERSION 2.0.0</strong>
+                    | Developed by Rifqi & Ariel
+
+                </footer>
+
+
+            </section>
+
+<section id="analisis" class="page">
+
+    <div class="analysis-header">
+        <h2> Analisis Nilai Siswa</h2>
+        <p>Masukkan data siswa dan nilai untuk melakukan analisis.</p>
+    </div>
+
+    <div class="card analysis-form">
+
+        <h3> Data Siswa</h3>
+
+        <div class="form-grid">
+
+            <div class="form-group">
+                <label for="namaSiswa">Nama Siswa</label>
+                <input
+                    type="text"
+                    id="namaSiswa"
+                    placeholder="Masukkan nama siswa"
+                >
+            </div>
+
+            <div class="form-group">
+                <label for="nisSiswa">NIS</label>
+                <input
+                    type="text"
+                    id="nisSiswa"
+                    placeholder="Masukkan NIS"
+                >
+            </div>
+
+            <div class="form-group">
+                <label for="kelasSiswa">Kelas</label>
+                <select id="kelasSiswa">
+                    <option value="">Pilih Kelas</option>
+                    <option value="XII-10">XII-10</option>
+                </select>
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <div class="card subjects-card">
+
+    <h3> Nilai Mata Pelajaran</h3>
+
+    <div class="subjects-grid">
+
+        <div class="form-group">
+            <label for="nilaiPAI">PAI</label>
+            <input type="number" id="nilaiPAI" min="0" max="100" placeholder="0 - 100">
+        </div>
+
+        <div class="form-group">
+            <label for="nilaiPKWU">PKWU</label>
+            <input type="number" id="nilaiPKWU" min="0" max="100" placeholder="0 - 100">
+        </div>
+
+        <div class="form-group">
+            <label for="nilaiMatematika">Matematika</label>
+            <input type="number" id="nilaiMatematika" min="0" max="100" placeholder="0 - 100">
+        </div>
+
+        <div class="form-group">
+            <label for="nilaiMatematikaLanjut">Matematika Lanjut</label>
+            <input type="number" id="nilaiMatematikaLanjut" min="0" max="100" placeholder="0 - 100">
+        </div>
+
+        <div class="form-group">
+            <label for="nilaiInggris">Bahasa Inggris</label>
+            <input type="number" id="nilaiInggris" min="0" max="100" placeholder="0 - 100">
+        </div>
+
+        <div class="form-group">
+            <label for="nilaiInggrisLanjut">Bahasa Inggris Lanjut</label>
+            <input type="number" id="nilaiInggrisLanjut" min="0" max="100" placeholder="0 - 100">
+        </div>
+
+        <div class="form-group">
+            <label for="nilaiSejarah">Sejarah</label>
+            <input type="number" id="nilaiSejarah" min="0" max="100" placeholder="0 - 100">
+        </div>
+
+        <div class="form-group">
+            <label for="nilaiJawa">Bahasa Jawa</label>
+            <input type="number" id="nilaiJawa" min="0" max="100" placeholder="0 - 100">
+        </div>
+
+        <div class="form-group">
+            <label for="nilaiIndonesia">Bahasa Indonesia</label>
+            <input type="number" id="nilaiIndonesia" min="0" max="100" placeholder="0 - 100">
+        </div>
+
+        <div class="form-group">
+            <label for="nilaiIndonesiaLanjut">Bahasa Indonesia Lanjut</label>
+            <input type="number" id="nilaiIndonesiaLanjut" min="0" max="100" placeholder="0 - 100">
+        </div>
+
+        <div class="form-group">
+            <label for="nilaiPKN">PPKn</label>
+            <input type="number" id="nilaiPKN" min="0" max="100" placeholder="0 - 100">
+        </div>
+
+        <div class="form-group">
+            <label for="nilaiSBK">SBK</label>
+            <input type="number" id="nilaiSBK" min="0" max="100" placeholder="0 - 100">
+        </div>
+
+        <div class="form-group">
+            <label for="nilaiInformatika">Informatika</label>
+            <input type="number" id="nilaiInformatika" min="0" max="100" placeholder="0 - 100">
+        </div>
+
+        <div class="form-group">
+            <label for="nilaiPJOK">PJOK</label>
+            <input type="number" id="nilaiPJOK" min="0" max="100" placeholder="0 - 100">
+        </div>
+
+    </div>
+
+</div>
+
+<div class="analysis-action">
+
+    <button
+        type="button"
+        class="btn-analysis"
+        onclick="hitungAnalisis()">
+         Hitung Analisis
+    </button>
+
+</div>
+
+</section>
+<section id="riwayat" class="page">
+
+    <div class="analysis-header">
+        <h2> Riwayat Analisis</h2>
+        <p>Daftar hasil analisis nilai siswa yang telah dilakukan.</p>
+    </div>
+
+    <div class="card history-card">
+
+        <div class="history-top">
+            <div>
+                <h3> Data Analisis Siswa</h3>
+                <p class="history-info">
+                    Hasil analisis yang telah tersimpan.
+                </p>
+            </div>
+            <div class="history-search">
+    <input
+        type="text"
+        id="cariRiwayat"
+        placeholder=" Cari nama atau NIS/NISN..."
+        oninput="cariRiwayat()"
+    >
+</div>
+        </div>
+
+        <div class="table-container">
+
+            <table class="history-table">
+
+               <thead>
+    <tr>
+        <th>No</th>
+        <th>Nama</th>
+        <th>NIS/NISN</th>
+        <th>Kelas</th>
+        <th>Rata-rata</th>
+        <th>Predikat</th>
+        <th>Tanggal</th>
+        <th>Aksi</th>
+    </tr>
+</thead>
+
+                <tbody id="riwayatTableBody">
+
+                    <tr>
+                       <td colspan="8" class="empty-history">
+                            Belum ada riwayat analisis.
+                        </td>
+                    </tr>
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+    </div>
+
+</section>
+</section>
+
+        </main>
+
+    </div>
+
+
+    <script src="js/app.js"></script>
+
+    <!-- =====================================================
+     MODAL DETAIL RIWAYAT
+     ===================================================== -->
+
+<div id="detailModal" class="detail-modal">
+
+    <div class="detail-modal-box">
+
+    <!-- HEADER -->
+    <div class="detail-modal-header">
+
+        <div>
+            <h2> Detail Analisis</h2>
+            <p>Rincian hasil analisis nilai siswa</p>
+        </div>
+
+        <button
+            type="button"
+            class="detail-close"
+            onclick="animasiTutupDetail(this)"
+            aria-label="Tutup detail">
+
+            <span class="close-icon">×</span>
+
+        </button>
+
+    </div>
+
+
+    <!-- ISI MODAL -->
+    <div class="detail-modal-content">
+
+        <!-- IDENTITAS SISWA -->
+        <div class="detail-identitas">
+
+            <div>
+                <span>Nama</span>
+                <strong id="detailNama">-</strong>
+            </div>
+
+            <div>
+                <span>NIS/NISN</span>
+                <strong id="detailNis">-</strong>
+            </div>
+
+            <div>
+                <span>Kelas</span>
+                <strong id="detailKelas">-</strong>
+            </div>
+
+        </div>
+
+
+        <!-- JUDUL NILAI -->
+        <h3 class="detail-subtitle">
+             Nilai Mata Pelajaran
+        </h3>
+
+
+        <!-- TABEL 14 MAPEL -->
+        <div class="detail-table-container">
+
+            <table class="detail-table">
+
+                <thead>
+                    <tr>
+                        <th>No</th>
+                        <th>Mata Pelajaran</th>
+                        <th>Nilai</th>
+                    </tr>
+                </thead>
+
+                <tbody id="detailNilaiBody">
+                </tbody>
+
+            </table>
+
+        </div>
+
+
+        <!-- STATISTIK -->
+        <div class="detail-statistik">
+
+            <div>
+                <span>Rata-rata</span>
+                <strong id="detailRataRata">-</strong>
+            </div>
+
+            <div>
+                <span>Predikat</span>
+                <strong id="detailPredikat">-</strong>
+            </div>
+
+            <div>
+                <span>Nilai Tertinggi</span>
+                <strong id="detailTertinggi">-</strong>
+            </div>
+
+            <div>
+                <span>Nilai Terendah</span>
+                <strong id="detailTerendah">-</strong>
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- FOOTER -->
+    <div class="detail-modal-footer">
+
+        <!-- kode tombol kamu yang sekarang dilanjutkan di sini -->
+
+    </div>
+
+</div>
+
+            <button
+                type="button"
+                class="detail-tutup-button"
+                onclick="tutupDetailRiwayat()">
+                Tutup
+            </button>
+
+        </div>
+
+    </div>
+
+</div>
+
+<!-- ===================================================== -->
+<!-- NOTIFIKASI KELUAR -->
+<!-- ===================================================== -->
+
+<div id="logoutOverlay" class="logout-overlay">
+
+    <div class="logout-notification">
+
+        <div class="logout-icon">
+            ⚠️
+        </div>
+
+        <h3>Keluar dari EduMatch?</h3>
+
+        <p>
+            Apakah Anda yakin ingin keluar dari aplikasi EduMatch?
+        </p>
+
+        <div class="logout-actions">
+
+            <button
+    type="button"
+    class="logout-cancel"
+    onclick="tutupHapus()">
+    Batal
+</button>
+
+            <button
+                type="button"
+                class="logout-confirm"
+                onclick="konfirmasiLogout()">
+                Ya, Keluar
+            </button>
+
+        </div>
+
+    </div>
+
+</div>
+
+
+<!-- ===================================================== -->
+<!-- NOTIFIKASI HAPUS RIWAYAT -->
+<!-- ===================================================== -->
+
+<div id="deleteOverlay" class="logout-overlay">
+
+    <div class="logout-notification">
+
+        <div class="logout-icon">
+            🗑️
+        </div>
+
+        <h3>Hapus Riwayat?</h3>
+
+        <p id="deleteMessage">
+            Apakah Anda yakin ingin menghapus riwayat analisis ini?
+        </p>
+
+        <div class="logout-actions">
+
+            <button
+                type="button"
+                class="logout-cancel"
+                onclick="tutupHapus()">
+                Batal
+            </button>
+
+            <button
+                type="button"
+                class="logout-confirm delete-confirm-button"
+                onclick="konfirmasiHapus()">
+                Ya, Hapus
+            </button>
+
+        </div>
+
+    </div>
+
+</div>
+
+
+</body>
+</html>
