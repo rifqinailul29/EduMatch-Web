@@ -1,21 +1,187 @@
-function updateClock() {
- const now = new Date();
+// ============================================================
+// EDUMATCH - APP.JS
+// Sistem Analisis Nilai Siswa
+// ============================================================
 
- const hours = String(now.getHours()).padStart(2, "0");
- const minutes = String(now.getMinutes()).padStart(2, "0");
-    const seconds = String(now.getSeconds()).padStart(2, "0");
 
-    const clock = document.getElementById("jam");
+// ============================================================
+// 1. KONFIGURASI DAN VARIABEL GLOBAL
+// ============================================================
 
-    if (clock) {
-        clock.textContent =
-            hours + ":" + minutes + ":" + seconds;
+const supabaseDB = window.supabaseClient;
+
+window.currentEduMatchUser = window.currentEduMatchUser || null;
+window.currentEduMatchProfile = window.currentEduMatchProfile || null;
+window.eduMatchRiwayat = [];
+window.eduMatchDataGuru = [];
+
+let jenisLoginAktif = "siswa";
+let idRiwayatYangDihapus = null;
+let slideSekarang = 0;
+
+
+// Daftar 14 mata pelajaran
+const daftarNilai = [
+    { id: "nilaiPAI", nama: "PAI" },
+    { id: "nilaiPKWU", nama: "PKWU" },
+    { id: "nilaiMatematika", nama: "Matematika" },
+    { id: "nilaiMatematikaLanjut", nama: "Matematika Lanjut" },
+    { id: "nilaiInggris", nama: "Bahasa Inggris" },
+    { id: "nilaiInggrisLanjut", nama: "Bahasa Inggris Lanjut" },
+    { id: "nilaiSejarah", nama: "Sejarah" },
+    { id: "nilaiJawa", nama: "Bahasa Jawa" },
+    { id: "nilaiIndonesia", nama: "Bahasa Indonesia" },
+    { id: "nilaiIndonesiaLanjut", nama: "Bahasa Indonesia Lanjut" },
+    { id: "nilaiPKN", nama: "PPKn" },
+    { id: "nilaiSBK", nama: "SBK" },
+    { id: "nilaiInformatika", nama: "Informatika" },
+    { id: "nilaiPJOK", nama: "PJOK" }
+];
+
+
+// ============================================================
+// 2. FUNGSI BANTUAN
+// ============================================================
+
+function ambilElemen(id) {
+    return document.getElementById(id);
+}
+
+
+function isiTeks(id, nilai) {
+    const elemen = ambilElemen(id);
+
+    if (elemen) {
+        elemen.textContent = nilai ?? "-";
     }
 }
 
-updateClock();
 
-setInterval(updateClock, 1000);
+function formatAngka(nilai) {
+    const angka = Number(nilai);
+
+    if (!Number.isFinite(angka)) {
+        return "0.00";
+    }
+
+    return angka.toFixed(2);
+}
+
+
+function formatTanggal(tanggal) {
+    if (!tanggal) return "-";
+
+    const date = new Date(tanggal);
+
+    if (Number.isNaN(date.getTime())) {
+        return "-";
+    }
+
+    return date.toLocaleString("id-ID");
+}
+
+
+function tampilkanPesanKosong(tabel, jumlahKolom, pesan) {
+    if (!tabel) return;
+
+    tabel.replaceChildren();
+
+    const baris = document.createElement("tr");
+    const kolom = document.createElement("td");
+
+    kolom.colSpan = jumlahKolom;
+    kolom.textContent = pesan;
+    kolom.className = "empty-history";
+
+    baris.appendChild(kolom);
+    tabel.appendChild(baris);
+}
+
+
+function cekKoneksiSupabase() {
+    if (!window.supabaseClient) {
+        showNotification(
+            "Koneksi Bermasalah",
+            "Supabase belum terhubung. Periksa file supabase.js.",
+            "⚠️"
+        );
+
+        return false;
+    }
+
+    return true;
+}
+
+
+function ambilPredikat(rataRata) {
+    if (rataRata >= 90) return "Sangat Baik";
+    if (rataRata >= 80) return "Baik";
+    if (rataRata >= 70) return "Cukup";
+    if (rataRata >= 60) return "Kurang";
+
+    return "Perlu Perbaikan";
+}
+
+
+function normalisasiData(row) {
+    let nilai = row.nilai || {};
+
+    // Pastikan nilai selalu berbentuk object
+    if (typeof nilai === "string") {
+        try {
+            nilai = JSON.parse(nilai);
+        } catch (error) {
+            console.error("Format JSON nilai tidak valid:", error);
+            nilai = {};
+        }
+    }
+
+    if (
+        !nilai ||
+        typeof nilai !== "object" ||
+        Array.isArray(nilai)
+    ) {
+        nilai = {};
+    }
+
+    return {
+        id: row.id,
+        user_id: row.user_id,
+        nama: row.nama || "-",
+        nis: row.nis || "-",
+        kelas: row.kelas || "-",
+        nilai: nilai,
+        rataRata: Number(row["rata-rata"] ?? 0),
+        predikat: row.predikat || "-",
+        nilaiTertinggi: Number(row.nilai_tertinggi ?? 0),
+        mapelTertinggi: row.mapel_tertinggi || "-",
+        nilaiTerendah: Number(row.nilai_terendah ?? 0),
+        mapelTerendah: row.mapel_terendah || "-",
+        tanggal: row.created_at || null
+    };
+}
+// ============================================================
+// 3. JAM DIGITAL
+// ============================================================
+
+function updateClock() {
+    const jam = ambilElemen("jam");
+
+    if (!jam) return;
+
+    const sekarang = new Date();
+
+    jam.textContent = sekarang.toLocaleTimeString("id-ID", {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit"
+    });
+}
+
+
+// ============================================================
+// 4. SLIDESHOW DASHBOARD
+// ============================================================
 
 const slideImages = [
     "assets/header.jpeg",
@@ -26,1053 +192,1752 @@ const slideImages = [
     "assets/visi_misi.jpeg"
 ];
 
-let currentSlide = 0;
 
 function changeSlide() {
-    const image = document.getElementById("slide-image");
-    const dots = document.querySelectorAll(".dot");
+    const gambar = ambilElemen("slide-image");
 
-    if (!image) {
-        return;
-    }
+    if (!gambar) return;
 
-    image.style.opacity = "0";
+    gambar.style.opacity = "0";
 
-    setTimeout(function() {
+    setTimeout(() => {
+        slideSekarang++;
 
-        currentSlide++;
-
-        if (currentSlide >= slideImages.length) {
-            currentSlide = 0;
+        if (slideSekarang >= slideImages.length) {
+            slideSekarang = 0;
         }
 
-        image.src = slideImages[currentSlide];
+        gambar.src = slideImages[slideSekarang];
 
-        dots.forEach(function(dot, index) {
+        document.querySelectorAll(".dot").forEach((dot, index) => {
             dot.classList.toggle(
                 "active",
-                index === currentSlide
+                index === slideSekarang
             );
         });
 
-        image.style.opacity = "1";
-
-    }, 800);
+        gambar.style.opacity = "1";
+    }, 500);
 }
 
-setInterval(changeSlide, 2000);
+
+// ============================================================
+// 5. MENU HAMBURGER
+// ============================================================
+
+function toggleMenuHP() {
+    const sidebar = ambilElemen("sidebarMenu");
+    const tombol = ambilElemen("hamburgerButton");
+
+    if (!sidebar || !tombol) return;
+
+    const terbuka = sidebar.classList.toggle("mobile-open");
+
+    tombol.textContent = terbuka ? "✕" : "☰";
+    tombol.setAttribute("aria-expanded", String(terbuka));
+}
+
+
+function tutupMenuHP() {
+    const sidebar = ambilElemen("sidebarMenu");
+    const tombol = ambilElemen("hamburgerButton");
+
+    if (sidebar) {
+        sidebar.classList.remove("mobile-open");
+    }
+
+    if (tombol) {
+        tombol.textContent = "☰";
+        tombol.setAttribute("aria-expanded", "false");
+    }
+}
+
+
+// ============================================================
+// 6. NAVIGASI HALAMAN
+// ============================================================
 
 function showPage(pageId) {
+    const profile = window.currentEduMatchProfile;
+    const sudahLogin = document.body.classList.contains("authenticated");
 
-    const pages = document.querySelectorAll(".page");
+    const halamanSiswa = ["analisis", "riwayat"];
+    const halamanGuru = ["guruDashboard", "guruSiswa"];
 
-    pages.forEach(function(page) {
+    if (halamanSiswa.includes(pageId)) {
+        if (!sudahLogin || !profile || profile.role !== "siswa") {
+            bukaHalamanLogin();
+            tampilkanPesanAuth(
+                "Silakan login menggunakan akun siswa."
+            );
+            return;
+        }
+    }
+
+    if (halamanGuru.includes(pageId)) {
+        if (
+            !sudahLogin ||
+            !profile ||
+            !["guru", "admin"].includes(profile.role)
+        ) {
+            bukaHalamanLogin();
+            tampilkanPesanAuth(
+                "Halaman ini hanya dapat diakses oleh guru."
+            );
+            return;
+        }
+    }
+
+    tutupMenuHP();
+
+    document.querySelectorAll(".page").forEach(page => {
         page.classList.remove("active");
     });
 
-    const selectedPage = document.getElementById(pageId);
+    const halaman = ambilElemen(pageId);
 
-    if (selectedPage) {
-        selectedPage.classList.add("active");
+    if (halaman) {
+        halaman.classList.add("active");
     }
 
-    const buttons = document.querySelectorAll(".menu-button");
+    document.querySelectorAll(".menu-button").forEach(tombol => {
+        tombol.classList.remove("active");
 
-    buttons.forEach(function(button) {
-        button.classList.remove("active");
+        if (
+            tombol.getAttribute("onclick") ===
+            `showPage('${pageId}')`
+        ) {
+            tombol.classList.add("active");
+        }
     });
-
-    if (pageId === "dashboard") {
-        buttons[0].classList.add("active");
-    }
-
-    if (pageId === "analisis") {
-        buttons[1].classList.add("active");
-    }
 
     if (pageId === "riwayat") {
-        buttons[2].classList.add("active");
+        tampilkanRiwayat();
+    }
 
-        if (typeof tampilkanRiwayat === "function") {
-            tampilkanRiwayat();
-        }
+    if (pageId === "guruDashboard") {
+        tampilkanDashboardGuru();
+    }
+
+    if (pageId === "guruSiswa") {
+        tampilkanDataGuru();
     }
 }
 
-// Membatasi semua nilai mata pelajaran dari 0 sampai 100
-const inputNilai = document.querySelectorAll(
-    'input[type="number"]'
-);
 
-inputNilai.forEach(function(input) {
+// ============================================================
+// 7. LOGIN DAN AUTENTIKASI
+// ============================================================
 
-    input.addEventListener("input", function() {
+function tampilkanPesanAuth(pesan, jenis = "error") {
+    const elemen = ambilElemen("authNotice");
 
-        if (this.value > 100) {
-            this.value = 100;
-        }
+    if (!elemen) return;
 
-        if (this.value < 0) {
-            this.value = 0;
-        }
+    elemen.textContent = pesan;
+    elemen.className = `auth-notice show ${jenis}`;
+}
 
+
+function hapusPesanAuth() {
+    const elemen = ambilElemen("authNotice");
+
+    if (!elemen) return;
+
+    elemen.textContent = "";
+    elemen.className = "auth-notice";
+}
+
+
+function pilihJenisLogin(jenis) {
+    jenisLoginAktif = jenis === "guru" ? "guru" : "siswa";
+
+    document.querySelectorAll(".auth-role").forEach(tombol => {
+        tombol.classList.toggle(
+            "active",
+            tombol.dataset.role === jenisLoginAktif
+        );
     });
 
-});
+    const judul = ambilElemen("authTitle");
 
- 
-
-   function hitungAnalisis() {
-
-    const nama = document.getElementById("namaSiswa").value.trim();
-    const nis = document.getElementById("nisSiswa").value.trim();
-    const kelas = document.getElementById("kelasSiswa").value;
-
-    // =====================================================
-    // DATA SISWA YANG SUDAH PERNAH MELAKUKAN ANALISIS
-    // =====================================================
-
-
-
-    // =====================================================
-    // CEK DATA SISWA
-    // =====================================================
-
-    if (nama === "") {
-        showNotification(
-            "Nama Belum Diisi",
-            "Silakan masukkan nama siswa terlebih dahulu.",
-            "⚠️"
-        );
-        return;
+    if (judul) {
+        judul.textContent =
+            jenisLoginAktif === "guru"
+                ? "Login Guru EduMatch"
+                : "Login Siswa EduMatch";
     }
 
-    if (nis === "") {
-        showNotification(
-            "NIS/NISN Belum Diisi",
-            "Silakan masukkan NIS/NISN siswa terlebih dahulu.",
-            "⚠️"
-        );
-        return;
-    }
-
-    if (kelas === "") {
-        showNotification(
-            "Kelas Belum Dipilih",
-            "Silakan pilih kelas siswa terlebih dahulu.",
-            "⚠️"
-        );
-        return;
-    }
-
-
-    // =====================================================
-// CEK NIS/NISN BERDASARKAN RIWAYAT ANALISIS
-// =====================================================
-
-const riwayat = JSON.parse(
-    localStorage.getItem("edumatch_riwayat")
-) || [];
-
-const sudahTerdaftar = riwayat.some(function(data) {
-    return String(data.nis).trim() === String(nis).trim();
-});
-
-if (sudahTerdaftar) {
-
-    showNotification(
-        "Data Sudah Terdaftar",
-        "NIS/NISN tersebut sudah pernah melakukan analisis.",
-        "⚠️"
-    );
-
-    return;
+    hapusPesanAuth();
 }
 
 
-    // =====================================================
-    // DAFTAR 14 MATA PELAJARAN
-    // =====================================================
+function bukaHalamanLogin() {
+    const layar = ambilElemen("authScreen");
 
-    const daftarNilai = [
+    document.body.classList.remove(
+        "public-view",
+        "authenticated"
+    );
 
-        { nama: "PAI", id: "nilaiPAI" },
+    document.body.classList.add("auth-locked");
 
-        { nama: "PKWU", id: "nilaiPKWU" },
+    if (layar) {
+        layar.hidden = false;
+        layar.classList.remove("is-hidden");
+    }
 
-        { nama: "Matematika", id: "nilaiMatematika" },
+    const tombolLogin = ambilElemen("headerAuthButton");
 
-        { nama: "Matematika Lanjut", id: "nilaiMatematikaLanjut" },
+    if (tombolLogin) {
+        tombolLogin.hidden = false;
+    }
 
-        { nama: "Bahasa Inggris", id: "nilaiInggris" },
-
-        { nama: "Bahasa Inggris Lanjut", id: "nilaiInggrisLanjut" },
-
-        { nama: "Sejarah", id: "nilaiSejarah" },
-
-        { nama: "Bahasa Jawa", id: "nilaiJawa" },
-
-        { nama: "Bahasa Indonesia", id: "nilaiIndonesia" },
-
-        { nama: "Bahasa Indonesia Lanjut", id: "nilaiIndonesiaLanjut" },
-
-        { nama: "PPKn", id: "nilaiPKN" },
-
-        { nama: "SBK", id: "nilaiSBK" },
-
-        { nama: "Informatika", id: "nilaiInformatika" },
-
-        { nama: "PJOK", id: "nilaiPJOK" }
-
-    ];
+    pilihJenisLogin("siswa");
+}
 
 
-    // =====================================================
-    // PERHITUNGAN
-    // =====================================================
+function bukaDashboardPublik() {
+    document.body.classList.remove(
+        "auth-locked",
+        "authenticated"
+    );
 
-    let total = 0;
+    document.body.classList.add("public-view");
 
-    let nilaiTertinggi = -1;
-    let nilaiTerendah = 101;
+    const layar = ambilElemen("authScreen");
 
-    let mapelTertinggi = "";
-    let mapelTerendah = "";
+    if (layar) {
+        layar.hidden = true;
+    }
 
-
-    for (const mapel of daftarNilai) {
-
-        const input = document.getElementById(mapel.id);
-
-        const nilai = Number(input.value);
+    showPage("dashboard");
+}
 
 
-        // Nilai kosong
+function setAuthLoading(loading) {
+    const tombol = ambilElemen("loginSubmit");
 
-        if (input.value === "" || isNaN(nilai)) {
+    if (!tombol) return;
 
+    if (!tombol.dataset.teksAwal) {
+        tombol.dataset.teksAwal = tombol.textContent;
+    }
+
+    tombol.disabled = loading;
+
+    tombol.textContent = loading
+        ? "Memproses..."
+        : tombol.dataset.teksAwal;
+}
+
+
+// Mengambil profil dari tabel profiles
+async function ambilProfil(user) {
+    const { data, error } = await window.supabaseClient
+        .from("profiles")
+        .select("id, nama, role")
+        .eq("id", user.id)
+        .maybeSingle();
+
+    if (error) throw error;
+
+    return data;
+}
+
+
+// Menerapkan sesi login
+async function terapkanSesi(user) {
+    if (!user) {
+        throw new Error("Pengguna tidak ditemukan.");
+    }
+
+    const profile = await ambilProfil(user);
+
+    if (!profile) {
+        throw new Error(
+            "Profil akun belum tersedia di tabel profiles."
+        );
+    }
+
+    if (!["siswa", "guru", "admin"].includes(profile.role)) {
+        throw new Error("Role akun tidak dikenali.");
+    }
+
+    if (
+        jenisLoginAktif === "guru" &&
+        !["guru", "admin"].includes(profile.role)
+    ) {
+        throw new Error(
+            "Akun ini bukan akun guru. Silakan pilih Login Siswa."
+        );
+    }
+
+    if (
+        jenisLoginAktif === "siswa" &&
+        profile.role !== "siswa"
+    ) {
+        throw new Error(
+            "Akun ini merupakan akun guru. Silakan pilih Login Guru."
+        );
+    }
+
+    window.currentEduMatchUser = user;
+    window.currentEduMatchProfile = profile;
+
+    document.body.classList.remove(
+        "auth-locked",
+        "public-view"
+    );
+
+    document.body.classList.add("authenticated");
+
+    const layar = ambilElemen("authScreen");
+
+    if (layar) {
+        layar.hidden = true;
+    }
+
+    const tombolLogin = ambilElemen("headerAuthButton");
+
+    if (tombolLogin) {
+        tombolLogin.hidden = true;
+    }
+
+    isiTeks(
+        "accountLabel",
+        `${profile.nama || user.email} · ${profile.role}`
+    );
+
+    // Atur menu sesuai role
+    document.querySelectorAll(".menu-button").forEach(tombol => {
+        const aksi = tombol.getAttribute("onclick") || "";
+
+        if (aksi.includes("showPage('analisis')")) {
+            tombol.hidden = profile.role !== "siswa";
+        }
+
+        if (
+            aksi.includes("showPage('riwayat')")
+        ) {
+            tombol.hidden = profile.role !== "siswa";
+        }
+
+        if (
+            aksi.includes("showPage('guruDashboard')") ||
+            aksi.includes("showPage('guruSiswa')")
+        ) {
+            tombol.hidden = !["guru", "admin"].includes(profile.role);
+        }
+    });
+
+    showPage("dashboard");
+
+    if (profile.role === "siswa") {
+        tampilkanRiwayat();
+    }
+
+    if (["guru", "admin"].includes(profile.role)) {
+        tampilkanDashboardGuru();
+    }
+}
+
+
+// Proses login
+async function prosesLogin(event) {
+    event.preventDefault();
+
+    hapusPesanAuth();
+
+    if (!cekKoneksiSupabase()) return;
+
+    const email = ambilElemen("loginEmail")?.value.trim();
+    const password = ambilElemen("loginPassword")?.value;
+
+    if (!email || !password) {
+        tampilkanPesanAuth(
+            "Email dan password wajib diisi."
+        );
+        return;
+    }
+
+    setAuthLoading(true);
+
+    try {
+        const { data, error } =
+            await window.supabaseClient.auth.signInWithPassword({
+                email,
+                password
+            });
+
+        if (error) throw error;
+
+        await terapkanSesi(data.user);
+
+    } catch (error) {
+        console.error("Login gagal:", error);
+
+        tampilkanPesanAuth(
+            error.message || "Login gagal. Periksa email dan password."
+        );
+
+        await window.supabaseClient.auth.signOut();
+
+    } finally {
+        setAuthLoading(false);
+    }
+}
+
+
+ // ============================================================
+ // PROSES LOGOUT EDUMATCH
+ // ============================================================
+
+function keluarAplikasi() {
+    tutupMenuHP();
+    document.getElementById("logoutOverlay")?.classList.add("show");
+}
+
+function tutupLogout() {
+    document.getElementById("logoutOverlay")?.classList.remove("show");
+}
+
+window.konfirmasiLogout = async function () {
+    try {
+        const { error } = await window.supabaseClient.auth.signOut();
+
+        if (error) throw error;
+
+        // Bersihkan seluruh data sesi aplikasi
+        window.currentEduMatchUser = null;
+        window.currentEduMatchProfile = null;
+        window.eduMatchRiwayat = [];
+        window.eduMatchDataGuru = [];
+
+        // Tutup modal
+        tutupLogout();
+
+        // Kembalikan aplikasi ke halaman login
+        bukaHalamanLogin();
+
+        // Kosongkan informasi akun
+        isiTeks("accountLabel", "");
+
+        // Tampilkan pesan berhasil
+        tampilkanPesanAuth(
+            "Anda berhasil keluar dari EduMatch.",
+            "success"
+        );
+
+    } catch (error) {
+        console.error("Logout gagal:", error);
+
+        showNotification(
+            "Gagal Keluar",
+            error.message || "Terjadi kesalahan saat logout.",
+            "⚠️"
+        );
+    }
+};
+
+// ============================================================
+// 8. PERHITUNGAN ANALISIS NILAI
+// ============================================================
+
+async function hitungAnalisis() {
+    if (!cekKoneksiSupabase()) return;
+
+    const user = window.currentEduMatchUser;
+    const profile = window.currentEduMatchProfile;
+
+    if (!user || !profile || profile.role !== "siswa") {
+        showNotification(
+            "Akses Ditolak",
+            "Silakan login menggunakan akun siswa.",
+            "⚠️"
+        );
+        return;
+    }
+
+    const tombol = document.querySelector(".btn-analysis");
+
+    if (tombol?.disabled) return;
+
+    const teksAwal = tombol?.textContent || "Hitung Analisis";
+
+    if (tombol) {
+        tombol.disabled = true;
+        tombol.textContent = "Memproses...";
+    }
+
+    try {
+        const nama = ambilElemen("namaSiswa")?.value.trim() || "";
+        const nis = ambilElemen("nisSiswa")?.value.trim() || "";
+        const kelas = ambilElemen("kelasSiswa")?.value || "";
+
+        if (!nama || !nis || !kelas) {
             showNotification(
-                "Nilai Belum Lengkap",
-                "Nilai " + mapel.nama + " belum diisi.",
+                "Data Belum Lengkap",
+                "Nama, NIS, dan kelas wajib diisi.",
                 "⚠️"
             );
-
-            input.focus();
-
             return;
         }
 
+        const dataNilai = {};
+        let total = 0;
 
-        // Nilai di luar batas
+        let nilaiTertinggi = -1;
+        let nilaiTerendah = 101;
 
-        if (nilai < 0 || nilai > 100) {
+        let mapelTertinggi = "";
+        let mapelTerendah = "";
 
+        for (const mapel of daftarNilai) {
+            const input = ambilElemen(mapel.id);
+
+            if (!input) {
+                throw new Error(
+                    `Kolom ${mapel.nama} tidak ditemukan di HTML.`
+                );
+            }
+
+            if (input.value.trim() === "") {
+                showNotification(
+                    "Nilai Belum Lengkap",
+                    `Nilai ${mapel.nama} belum diisi.`,
+                    "⚠️"
+                );
+
+                input.focus();
+                return;
+            }
+
+            const nilai = Number(input.value);
+
+            if (!Number.isFinite(nilai) || nilai < 0 || nilai > 100) {
+                showNotification(
+                    "Nilai Tidak Valid",
+                    `Nilai ${mapel.nama} harus berada di antara 0 sampai 100.`,
+                    "⚠️"
+                );
+
+                input.focus();
+                return;
+            }
+
+            dataNilai[mapel.nama] = nilai;
+            total += nilai;
+
+            if (nilai > nilaiTertinggi) {
+                nilaiTertinggi = nilai;
+                mapelTertinggi = mapel.nama;
+            }
+
+            if (nilai < nilaiTerendah) {
+                nilaiTerendah = nilai;
+                mapelTerendah = mapel.nama;
+            }
+        }
+
+        const rataRata = total / daftarNilai.length;
+        const predikat = ambilPredikat(rataRata);
+
+        // Periksa apakah NIS sudah pernah digunakan akun ini
+        const { data: dataNIS, error: errorNIS } =
+            await window.supabaseClient
+                .from("siswa")
+                .select("id")
+                .eq("nis", nis)
+                .eq("user_id", user.id)
+                .limit(1);
+
+        if (errorNIS) throw errorNIS;
+
+        if (dataNIS?.length > 0) {
             showNotification(
-                "Nilai Tidak Valid",
-                "Nilai " + mapel.nama + " harus berada di antara 0 sampai 100.",
+                "NIS Sudah Terdaftar",
+                "NIS ini sudah pernah dianalisis menggunakan akun ini.",
                 "⚠️"
             );
-
-            input.focus();
-
             return;
         }
 
-
-        total += nilai;
-
-
-        if (nilai > nilaiTertinggi) {
-
-            nilaiTertinggi = nilai;
-
-            mapelTertinggi = mapel.nama;
-        }
-
-
-        if (nilai < nilaiTerendah) {
-
-            nilaiTerendah = nilai;
-
-            mapelTerendah = mapel.nama;
-        }
-
-    }
-
-
-    // =====================================================
-    // RATA-RATA
-    // =====================================================
-
-    const rataRata = total / daftarNilai.length;
-
-
-    // =====================================================
-    // PREDIKAT
-    // =====================================================
-
-    let predikat;
-
-    if (rataRata >= 90) {
-
-        predikat = "Sangat Baik";
-
-    } else if (rataRata >= 80) {
-
-        predikat = "Baik";
-
-    } else if (rataRata >= 70) {
-
-        predikat = "Cukup";
-
-    } else if (rataRata >= 60) {
-
-        predikat = "Kurang";
-
-    } else {
-
-        predikat = "Perlu Perbaikan";
-    }
-
-
-    // =====================================================
-    // SIMPAN HASIL UNTUK RIWAYAT
-    // =====================================================
-
-    const dataNilai = {};
-
-    daftarNilai.forEach(function(mapel) {
-
-        dataNilai[mapel.nama] =
-            Number(document.getElementById(mapel.id).value);
-
-    });
-
-
-    const hasilAnalisis = {
-
-        nama: nama,
-
-        nis: nis,
-
-        kelas: kelas,
-
-        nilai: dataNilai,
-
-        rataRata: rataRata,
-
-        predikat: predikat,
-
-        nilaiTertinggi: nilaiTertinggi,
-
-        mapelTertinggi: mapelTertinggi,
-
-        nilaiTerendah: nilaiTerendah,
-
-        mapelTerendah: mapelTerendah,
-
-        tanggal: new Date().toLocaleString("id-ID")
-
-    };
-
-
-    // =====================================================
-    // SIMPAN KE RIWAYAT
-    // =====================================================
-
-
-    riwayat.push(hasilAnalisis);
-
-
-    localStorage.setItem(
-        "edumatch_riwayat",
-        JSON.stringify(riwayat)
-    );
-
-
-
-    // =====================================================
-    // NOTIFIKASI BERHASIL
-    // =====================================================
-
-    showNotification(
-    "Analisis Berhasil",
-    "Data nilai " + nama + " berhasil dianalisis dan disimpan ke Riwayat Analisis.",
-    "✓"
-);
-
-// Perbarui tampilan Riwayat
-tampilkanRiwayat();
-
-   }
-
-
-
-
-
-// =========================================================
-// NOTIFIKASI EDUMATCH
-// =========================================================
-
-function showNotification(title, message, icon = "⚠️") {
-
-    const overlay =
-        document.getElementById("notificationOverlay");
-
-    const notificationTitle =
-        document.getElementById("notificationTitle");
-
-    const notificationMessage =
-        document.getElementById("notificationMessage");
-
-    const notificationIcon =
-        document.getElementById("notificationIcon");
-
-
-    if (!overlay) {
-
-        console.error(
-            "notificationOverlay tidak ditemukan."
+        // Simpan hasil analisis
+        const { data, error } = await window.supabaseClient
+            .from("siswa")
+            .insert({
+                user_id: user.id,
+                nama,
+                nis,
+                kelas,
+                nilai: dataNilai,
+                "rata-rata": rataRata,
+                predikat,
+                nilai_tertinggi: nilaiTertinggi,
+                mapel_tertinggi: mapelTertinggi,
+                nilai_terendah: nilaiTerendah,
+                mapel_terendah: mapelTerendah
+            })
+            .select()
+            .single();
+
+        if (error) throw error;
+
+        const hasil = normalisasiData(data);
+
+        tampilkanHasilAnalisis(hasil);
+
+        await tampilkanRiwayat();
+
+        showNotification(
+            "Analisis Berhasil",
+            "Data nilai berhasil dianalisis dan disimpan.",
+            "✅"
         );
 
-        return;
+    } catch (error) {
+        console.error("Analisis gagal:", error);
+
+        showNotification(
+            "Gagal Memproses Analisis",
+            error.message || "Terjadi kesalahan saat memproses data.",
+            "⚠️"
+        );
+
+    } finally {
+        if (tombol) {
+            tombol.disabled = false;
+            tombol.textContent = teksAwal;
+        }
+    }
+}
+// ============================================================
+// 9. MENAMPILKAN HASIL ANALISIS
+// ============================================================
+
+function tampilkanHasilAnalisis(data) {
+    let hasil = ambilElemen("hasilAnalisis");
+
+    // HTML yang dikirim belum memiliki elemen hasil analisis.
+    // Karena itu elemen dibuat otomatis.
+    if (!hasil) {
+        hasil = document.createElement("div");
+
+        hasil.id = "hasilAnalisis";
+        hasil.className = "card hasil-analisis";
+
+        const tombolAnalisis =
+            document.querySelector(".analysis-action");
+
+        if (tombolAnalisis) {
+            tombolAnalisis.insertAdjacentElement("afterend", hasil);
+        } else {
+            ambilElemen("analisis")?.appendChild(hasil);
+        }
     }
 
+    hasil.style.display = "block";
 
-    notificationTitle.textContent = title;
+    hasil.innerHTML = `
+        <h2>Hasil Analisis Nilai</h2>
 
-    notificationMessage.textContent = message;
+        <div class="hasil-grid">
+            <p>Nama: <strong id="hasilNama"></strong></p>
+            <p>NIS: <strong id="hasilNIS"></strong></p>
+            <p>Kelas: <strong id="hasilKelas"></strong></p>
+            <p>Rata-rata: <strong id="hasilRataRata"></strong></p>
+            <p>Predikat: <strong id="hasilPredikat"></strong></p>
+            <p>Nilai Tertinggi: <strong id="hasilNilaiTertinggi"></strong></p>
+            <p>Mata Pelajaran Tertinggi: <strong id="hasilMapelTertinggi"></strong></p>
+            <p>Nilai Terendah: <strong id="hasilNilaiTerendah"></strong></p>
+            <p>Mata Pelajaran Terendah: <strong id="hasilMapelTerendah"></strong></p>
+        </div>
 
-    notificationIcon.textContent = icon;
+        <h3>Grafik Nilai Mata Pelajaran</h3>
+        <div id="grafikHasilAnalisis" class="grafik-hasil"></div>
+    `;
 
+    isiTeks("hasilNama", data.nama);
+    isiTeks("hasilNIS", data.nis);
+    isiTeks("hasilKelas", data.kelas);
+    isiTeks("hasilRataRata", formatAngka(data.rataRata));
+    isiTeks("hasilPredikat", data.predikat);
+    isiTeks("hasilNilaiTertinggi", data.nilaiTertinggi);
+    isiTeks("hasilMapelTertinggi", data.mapelTertinggi);
+    isiTeks("hasilNilaiTerendah", data.nilaiTerendah);
+    isiTeks("hasilMapelTerendah", data.mapelTerendah);
 
-    overlay.classList.add("show");
+    tampilkanGrafik(data.nilai, "grafikHasilAnalisis");
 }
 
 
+// ============================================================
+// 10. GRAFIK NILAI SEDERHANA
+// ============================================================
 
-// =========================================================
-// MENUTUP NOTIFIKASI
-// =========================================================
+function tampilkanGrafik(dataNilai, targetId = "detailGrafikNilai") {
+    const target = ambilElemen(targetId);
 
-function closeNotification() {
+    if (!target) return;
 
-    const overlay =
-        document.getElementById("notificationOverlay");
+    target.replaceChildren();
 
-    if (overlay) {
-        overlay.classList.remove("show");
+    if (!dataNilai || Object.keys(dataNilai).length === 0) {
+        target.textContent = "Belum ada data nilai.";
+        return;
+    }
+
+    Object.entries(dataNilai).forEach(([mapel, nilai]) => {
+        const baris = document.createElement("div");
+        baris.className = "grafik-item";
+
+        const label = document.createElement("div");
+        label.className = "grafik-label";
+        label.textContent = mapel;
+
+        const latar = document.createElement("div");
+        latar.className = "grafik-track";
+
+        const batang = document.createElement("div");
+        batang.className = "grafik-bar";
+
+        batang.style.width =
+            `${Math.min(100, Math.max(0, Number(nilai)))}%`;
+
+        const angka = document.createElement("span");
+        angka.className = "grafik-value";
+        angka.textContent = nilai;
+
+        latar.appendChild(batang);
+        baris.append(label, latar, angka);
+
+        target.appendChild(baris);
+    });
+}
+
+
+// ============================================================
+// 11. RIWAYAT ANALISIS SISWA
+// ============================================================
+
+async function tampilkanRiwayat() {
+    const tabel = ambilElemen("riwayatTableBody");
+
+    if (!tabel) return;
+
+    const user = window.currentEduMatchUser;
+
+    if (!user) {
+        tampilkanPesanKosong(
+            tabel,
+            8,
+            "Silakan login untuk melihat riwayat."
+        );
+        return;
+    }
+
+    tampilkanPesanKosong(
+        tabel,
+        8,
+        "Memuat riwayat analisis..."
+    );
+
+    try {
+        const { data, error } = await window.supabaseClient
+            .from("siswa")
+            .select("*")
+            .eq("user_id", user.id)
+            .order("created_at", { ascending: false });
+
+        if (error) throw error;
+
+        window.eduMatchRiwayat = (data || []).map(normalisasiData);
+
+        tampilkanBarisRiwayat(window.eduMatchRiwayat);
+
+    } catch (error) {
+        console.error("Gagal memuat riwayat:", error);
+
+        tampilkanPesanKosong(
+            tabel,
+            8,
+            "Gagal memuat riwayat. Periksa koneksi dan RLS."
+        );
     }
 }
 
-// =========================================================
-// RIWAYAT ANALISIS EDUMATCH - FINAL
-// =========================================================
 
-function tampilkanRiwayat() {
+function tampilkanBarisRiwayat(dataRiwayat) {
+    const tabel = ambilElemen("riwayatTableBody");
 
-    const tabel = document.getElementById("riwayatTableBody");
+    if (!tabel) return;
 
-    if (!tabel) {
+    tabel.replaceChildren();
+
+    if (!dataRiwayat || dataRiwayat.length === 0) {
+        tampilkanPesanKosong(
+            tabel,
+            8,
+            "Belum ada riwayat analisis."
+        );
         return;
     }
 
-    const riwayat = JSON.parse(
-        localStorage.getItem("edumatch_riwayat")
-    ) || [];
-
-    tabel.innerHTML = "";
-
-    // Jika belum ada data
-    if (riwayat.length === 0) {
-
-        tabel.innerHTML = `
-            <tr>
-                <td colspan="8" class="empty-history">
-                    Belum ada riwayat analisis.
-                </td>
-            </tr>
-        `;
-
-        return;
-    }
-
-    riwayat.forEach(function(data, index) {
-
+    dataRiwayat.forEach((data, index) => {
         const baris = document.createElement("tr");
 
-        baris.innerHTML = `
-            <td>${index + 1}</td>
+        const isi = [
+            index + 1,
+            data.nama,
+            data.nis,
+            data.kelas,
+            formatAngka(data.rataRata),
+            data.predikat,
+            formatTanggal(data.tanggal)
+        ];
 
-            <td>${data.nama || "-"}</td>
+        isi.forEach(nilai => {
+            const td = document.createElement("td");
+            td.textContent = nilai;
+            baris.appendChild(td);
+        });
 
-            <td>${data.nis || "-"}</td>
+        const aksi = document.createElement("td");
+        aksi.className = "history-actions";
 
-            <td>${data.kelas || "-"}</td>
+        const tombolDetail = document.createElement("button");
+        tombolDetail.type = "button";
+        tombolDetail.className = "detail-button";
+        tombolDetail.textContent = "Detail";
+        tombolDetail.addEventListener("click", () => {
+            lihatDetailRiwayat(data.id);
+        });
 
-            <td>
-                ${Number(data.rataRata || 0).toFixed(2)}
-            </td>
+        const tombolHapus = document.createElement("button");
+        tombolHapus.type = "button";
+        tombolHapus.className = "delete-button";
+        tombolHapus.textContent = "Hapus";
+        tombolHapus.addEventListener("click", () => {
+            hapusRiwayat(data.id);
+        });
 
-            <td>
-                <span class="predikat-badge">
-                    ${data.predikat || "-"}
-                </span>
-            </td>
-
-            <td>
-                ${data.tanggal || "-"}
-            </td>
-
-            <td class="history-actions">
-
-                <button
-                    type="button"
-                    class="detail-button"
-                    onclick="lihatDetailRiwayat(${index})">
-                    Detail
-                </button>
-
-                <button
-                    type="button"
-                    class="delete-button"
-                    onclick="hapusRiwayat(${index})">
-                    Hapus
-                </button>
-
-            </td>
-        `;
+        aksi.append(tombolDetail, tombolHapus);
+        baris.appendChild(aksi);
 
         tabel.appendChild(baris);
-
     });
 }
 
 
-// =========================================================
-// DETAIL RIWAYAT
-// =========================================================
+// ============================================================
+// 12. DETAIL RIWAYAT SISWA
+// ============================================================
 
-function lihatDetailRiwayat(index) {
+function isiDalamModal(modal, id, nilai) {
+    const elemen = modal?.querySelector(`#${id}`);
 
-    const riwayat = JSON.parse(
-        localStorage.getItem("edumatch_riwayat")
-    ) || [];
+    if (elemen) {
+        elemen.textContent = nilai ?? "-";
+    }
+}
 
-    const data = riwayat[index];
+function lihatDetailRiwayat(id) {
+    const data = (window.eduMatchRiwayat || []).find(
+        item => String(item.id) === String(id)
+    );
 
     if (!data) {
-
         showNotification(
             "Data Tidak Ditemukan",
-            "Data riwayat analisis tidak dapat ditemukan.",
+            "Riwayat yang dipilih tidak ditemukan.",
             "⚠️"
         );
-
         return;
     }
 
-    // Identitas siswa
-    const detailNama = document.getElementById("detailNama");
-    const detailNis = document.getElementById("detailNis");
-    const detailKelas = document.getElementById("detailKelas");
+    const modal = ambilElemen("detailModal");
 
-    if (detailNama) {
-        detailNama.textContent = data.nama || "-";
-    }
+    if (!modal) return;
 
-    if (detailNis) {
-        detailNis.textContent = data.nis || "-";
-    }
+    console.log("Fungsi detail dijalankan!");
+    console.log("Data siswa:", data);
+    console.log("Class sebelum dibuka:", modal.className);
 
-    if (detailKelas) {
-        detailKelas.textContent = data.kelas || "-";
-    }
+    // IDENTITAS SISWA
+    isiDalamModal(modal, "detailNama", data.nama || "-");
+    isiDalamModal(modal, "detailNis", data.nis || "-");
+    isiDalamModal(modal, "detailKelas", data.kelas || "-");
 
+    // STATISTIK NILAI
+    isiDalamModal(
+        modal,
+        "detailRataRata",
+        formatAngka(data.rataRata)
+    );
 
-    // =====================================================
-    // 14 NILAI MATA PELAJARAN
-    // =====================================================
+    isiDalamModal(
+        modal,
+        "detailPredikat",
+        data.predikat || "-"
+    );
 
-    const detailBody =
-        document.getElementById("detailNilaiBody");
+    isiDalamModal(
+        modal,
+        "detailTertinggi",
+        `${data.mapelTertinggi || "-"} (${data.nilaiTertinggi ?? "-"})`
+    );
 
-    if (detailBody) {
+    isiDalamModal(
+        modal,
+        "detailTerendah",
+        `${data.mapelTerendah || "-"} (${data.nilaiTerendah ?? "-"})`
+    );
 
-        detailBody.innerHTML = "";
+    // DAFTAR NILAI MATA PELAJARAN
+    const daftarNilai = modal.querySelector("#detailNilaiBody");
 
-        if (data.nilai) {
+    if (daftarNilai) {
+        daftarNilai.replaceChildren();
 
-            Object.entries(data.nilai).forEach(
-                function([namaMapel, nilai], nomor) {
+        const semuaNilai = Object.entries(data.nilai || {});
 
-                    const baris =
-                        document.createElement("tr");
+        if (semuaNilai.length === 0) {
+            daftarNilai.textContent = "Belum ada data nilai.";
+        } else {
+            // Membagi mata pelajaran menjadi dua kolom
+            const kolomKiri = document.createElement("div");
+            kolomKiri.className = "kolom-mapel";
 
-                    baris.innerHTML = `
-                        <td>${nomor + 1}</td>
-                        <td>${namaMapel}</td>
-                        <td>
-                            <strong>${nilai}</strong>
-                        </td>
-                    `;
+            const kolomKanan = document.createElement("div");
+            kolomKanan.className = "kolom-mapel";
 
-                    detailBody.appendChild(baris);
+            semuaNilai.forEach(([mapel, nilai], index) => {
+                const item = document.createElement("div");
+                item.className = "item-mapel";
+
+                const nama = document.createElement("span");
+                nama.className = "nama-mapel";
+                nama.textContent = `${index + 1}. ${mapel}`;
+
+                const angka = document.createElement("strong");
+                angka.className = "angka-mapel";
+                angka.textContent = nilai ?? "-";
+
+                item.append(nama, angka);
+
+                if (index < 7) {
+                    kolomKiri.appendChild(item);
+                } else {
+                    kolomKanan.appendChild(item);
                 }
-            );
+            });
+
+            daftarNilai.append(kolomKiri, kolomKanan);
         }
     }
 
-
-    // =====================================================
-    // STATISTIK
-    // =====================================================
-
-    const detailRataRata =
-        document.getElementById("detailRataRata");
-
-    const detailPredikat =
-        document.getElementById("detailPredikat");
-
-    const detailTertinggi =
-        document.getElementById("detailTertinggi");
-
-    const detailTerendah =
-        document.getElementById("detailTerendah");
-
-
-    if (detailRataRata) {
-
-        detailRataRata.textContent =
-            Number(data.rataRata || 0).toFixed(2);
-
-    }
-
-    if (detailPredikat) {
-
-        detailPredikat.textContent =
-            data.predikat || "-";
-
-    }
-
-    if (detailTertinggi) {
-
-        detailTertinggi.textContent =
-            (data.mapelTertinggi || "-") +
-            " (" +
-            (data.nilaiTertinggi ?? "-") +
-            ")";
-
-    }
-
-    if (detailTerendah) {
-
-        detailTerendah.textContent =
-            (data.mapelTerendah || "-") +
-            " (" +
-            (data.nilaiTerendah ?? "-") +
-            ")";
-
-    }
-
-
-    // =====================================================
-    // BUKA MODAL DETAIL
-    // =====================================================
-
-    const modal =
-        document.getElementById("detailModal");
-
-    if (modal) {
-
-        modal.classList.add("show");
-
-    }
+    // TAMPILKAN MODAL
+    modal.classList.add("aktif");
+    console.log("Class setelah dibuka:", modal.className);
+    console.log("Display:", getComputedStyle(modal).display);
 }
-
-
-// =========================================================
-// TUTUP DETAIL
-// =========================================================
 
 function tutupDetailRiwayat() {
-
-    const modal =
-        document.getElementById("detailModal");
-
-    if (modal) {
-
-        modal.classList.remove("show");
-
-    }
+    ambilElemen("detailModal")?.classList.remove("aktif");
 }
 
-function animasiTutupDetail(button) {
 
+function animasiTutupDetail(button) {
     if (!button) {
+        tutupDetailRiwayat();
         return;
     }
 
-    // Jalankan animasi X
     button.classList.add("closing");
 
-    // Tunggu animasi selesai
-    setTimeout(function() {
-
+    setTimeout(() => {
         button.classList.remove("closing");
-
         tutupDetailRiwayat();
-
     }, 450);
 }
 
-// =========================================================
-// CARI RIWAYAT
-// =========================================================
+
+// ============================================================
+// 13. PENCARIAN RIWAYAT
+// ============================================================
 
 function cariRiwayat() {
+    const input = ambilElemen("cariRiwayat");
 
-    const input =
-        document.getElementById("cariRiwayat");
+    const kataKunci = input
+        ? input.value.toLowerCase().trim()
+        : "";
 
-    const kataKunci =
-        input
-            ? input.value.toLowerCase().trim()
-            : "";
-
-    const riwayat = JSON.parse(
-        localStorage.getItem("edumatch_riwayat")
-    ) || [];
-
-    const tabel =
-        document.getElementById("riwayatTableBody");
-
-    if (!tabel) {
-        return;
-    }
-
-    const hasil = riwayat.filter(function(data) {
-
+    const hasil = window.eduMatchRiwayat.filter(data => {
         return (
-            String(data.nama || "")
-                .toLowerCase()
-                .includes(kataKunci)
-
-            ||
-
-            String(data.nis || "")
-                .toLowerCase()
-                .includes(kataKunci)
-
-            ||
-
-            String(data.kelas || "")
-                .toLowerCase()
-                .includes(kataKunci)
+            String(data.nama).toLowerCase().includes(kataKunci) ||
+            String(data.nis).toLowerCase().includes(kataKunci) ||
+            String(data.kelas).toLowerCase().includes(kataKunci)
         );
-
     });
 
-
-    tabel.innerHTML = "";
-
-
-    if (hasil.length === 0) {
-
-        tabel.innerHTML = `
-            <tr>
-                <td colspan="8" class="empty-history">
-                    Data tidak ditemukan.
-                </td>
-            </tr>
-        `;
-
-        return;
-    }
-
-
-    hasil.forEach(function(data) {
-
-        // Cari index asli di localStorage
-        const index = riwayat.indexOf(data);
-
-        const baris =
-            document.createElement("tr");
-
-        baris.innerHTML = `
-            <td>${index + 1}</td>
-
-            <td>${data.nama || "-"}</td>
-
-            <td>${data.nis || "-"}</td>
-
-            <td>${data.kelas || "-"}</td>
-
-            <td>
-                ${Number(data.rataRata || 0).toFixed(2)}
-            </td>
-
-            <td>
-                <span class="predikat-badge">
-                    ${data.predikat || "-"}
-                </span>
-            </td>
-
-            <td>
-                ${data.tanggal || "-"}
-            </td>
-
-            <td class="history-actions">
-
-                <button
-                    type="button"
-                    class="detail-button"
-                    onclick="lihatDetailRiwayat(${index})">
-                    Detail
-                </button>
-
-                <button
-                    type="button"
-                    class="delete-button"
-                    onclick="hapusRiwayat(${index})">
-                    Hapus
-                </button>
-
-            </td>
-        `;
-
-        tabel.appendChild(baris);
-
-    });
+    tampilkanBarisRiwayat(hasil);
 }
 
 
-// =========================================================
-// HAPUS RIWAYAT
-// =========================================================
+// ============================================================
+// 14. HAPUS RIWAYAT
+// ============================================================
 
-function hapusRiwayat(index) {
+function hapusRiwayat(id) {
+    const data = window.eduMatchRiwayat.find(
+        item => String(item.id) === String(id)
+    );
 
-    const riwayat = JSON.parse(
-        localStorage.getItem("edumatch_riwayat")
-    ) || [];
-
-
-    if (!riwayat[index]) {
-
+    if (!data) {
         showNotification(
             "Data Tidak Ditemukan",
             "Riwayat yang ingin dihapus tidak ditemukan.",
             "⚠️"
         );
-
         return;
     }
 
+    idRiwayatYangDihapus = data.id;
 
-    const data = riwayat[index];
+    isiTeks(
+        "deleteMessage",
+        `Apakah Anda yakin ingin menghapus riwayat ${data.nama}?`
+    );
 
-    indexRiwayatYangDihapus = index;
-
-
-    const pesan =
-        document.getElementById("deleteMessage");
-
-    if (pesan) {
-
-        pesan.textContent =
-            "Apakah Anda yakin ingin menghapus riwayat analisis " +
-            data.nama +
-            "?";
-
-    }
-
-
-    const overlay =
-        document.getElementById("deleteOverlay");
-
-    if (overlay) {
-
-        overlay.classList.add("show");
-
-    }
+    ambilElemen("deleteOverlay")?.classList.add("show");
 }
 
-
-// =========================================================
-// TUTUP POPUP HAPUS
-// =========================================================
 
 function tutupHapus() {
-
-    const overlay =
-        document.getElementById("deleteOverlay");
-
-    if (overlay) {
-
-        overlay.classList.remove("show");
-
-    }
-
-    indexRiwayatYangDihapus = null;
+    ambilElemen("deleteOverlay")?.classList.remove("show");
+    idRiwayatYangDihapus = null;
 }
 
 
-// =========================================================
-// KONFIRMASI HAPUS
-// =========================================================
+async function konfirmasiHapus() {
+    if (idRiwayatYangDihapus === null) return;
 
-function konfirmasiHapus() {
+    const user = window.currentEduMatchUser;
 
-    if (indexRiwayatYangDihapus === null) {
+    if (!user) {
+        showNotification(
+            "Sesi Berakhir",
+            "Silakan login kembali.",
+            "⚠️"
+        );
 
+        tutupHapus();
         return;
-
     }
 
+    const id = idRiwayatYangDihapus;
 
-    const riwayat = JSON.parse(
-        localStorage.getItem("edumatch_riwayat")
-    ) || [];
+    try {
+        const { data, error } = await window.supabaseClient
+            .from("siswa")
+            .delete()
+            .eq("id", id)
+            .eq("user_id", user.id)
+            .select("id")
+            .maybeSingle();
 
+        if (error) throw error;
 
-    const index =
-        indexRiwayatYangDihapus;
-
-
-    if (!riwayat[index]) {
+        if (!data) {
+            throw new Error(
+                "Data tidak ditemukan atau tidak memiliki izin untuk dihapus."
+            );
+        }
 
         tutupHapus();
 
+        await tampilkanRiwayat();
+
+        showNotification(
+            "Berhasil Dihapus",
+            "Riwayat analisis berhasil dihapus.",
+            "✅"
+        );
+
+    } catch (error) {
+        console.error("Gagal menghapus:", error);
+
+        tutupHapus();
+
+        showNotification(
+            "Gagal Menghapus",
+            error.message,
+            "⚠️"
+        );
+    }
+}
+
+
+// ============================================================
+// 15. DASHBOARD GURU
+// ============================================================
+
+async function ambilSemuaDataSiswa() {
+    const { data, error } = await window.supabaseClient
+        .from("siswa")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+    if (error) throw error;
+
+    return (data || []).map(normalisasiData);
+}
+
+function ambilSiswaUnik(data) {
+    const siswaMap = new Map();
+
+    // Data dari Supabase sudah diurutkan terbaru terlebih dahulu.
+    data.forEach(item => {
+        const identitas = item.nis && item.nis !== "-"
+            ? String(item.nis).trim()
+            : String(item.id);
+
+        if (!siswaMap.has(identitas)) {
+            siswaMap.set(identitas, item);
+        }
+    });
+
+    return Array.from(siswaMap.values());
+}
+
+async function tampilkanDashboardGuru() {
+    const tabel = ambilElemen("guruAnalisisTerbaru");
+
+    if (tabel) {
+        tampilkanPesanKosong(
+            tabel,
+            6,
+            "Memuat data siswa..."
+        );
+    }
+
+    try {
+        const data = await ambilSemuaDataSiswa();
+
+        window.eduMatchDataGuru = data;
+
+        // Hitung siswa unik
+        const siswaUnik = ambilSiswaUnik(data);
+
+        isiTeks("guruTotalSiswa", siswaUnik.length);
+        isiTeks("guruSudahAnalisis", siswaUnik.length);
+
+        const rataRata = siswaUnik.length > 0
+            ? siswaUnik.reduce(
+                (jumlah, item) => jumlah + item.rataRata,
+                0
+            ) / siswaUnik.length
+            : 0;
+
+        isiTeks("guruRataRata", formatAngka(rataRata));
+
+        tampilkanRingkasanPredikat(siswaUnik);
+        tampilkanAnalisisTerbaru(data);
+
+    } catch (error) {
+        console.error("Dashboard guru gagal dimuat:", error);
+
+        tampilkanPesanKosong(
+            tabel,
+            6,
+            "Gagal memuat data. Periksa kebijakan RLS guru."
+        );
+    }
+}
+
+function tampilkanRingkasanPredikat(data) {
+    const target = ambilElemen("guruRingkasanPredikat");
+
+    if (!target) return;
+
+    target.replaceChildren();
+
+    const daftarPredikat = [
+        "Sangat Baik",
+        "Baik",
+        "Cukup",
+        "Kurang",
+        "Perlu Perbaikan"
+    ];
+
+    daftarPredikat.forEach(predikat => {
+        const jumlah = data.filter(
+            item => item.predikat === predikat
+        ).length;
+
+        const baris = document.createElement("p");
+
+        baris.textContent = `${predikat}: ${jumlah} siswa`;
+
+        target.appendChild(baris);
+    });
+}
+
+
+function tampilkanAnalisisTerbaru(data) {
+    const tabel = ambilElemen("guruAnalisisTerbaru");
+
+    if (!tabel) return;
+
+    tabel.replaceChildren();
+
+    const terbaru = data.slice(0, 5);
+
+    if (terbaru.length === 0) {
+        tampilkanPesanKosong(
+            tabel,
+            6,
+            "Belum ada data analisis siswa."
+        );
         return;
-
     }
 
+    terbaru.forEach((item, index) => {
+        const baris = document.createElement("tr");
 
-    const nama =
-        riwayat[index].nama;
+        const isi = [
+            index + 1,
+            item.nama,
+            item.nis,
+            item.kelas,
+            formatAngka(item.rataRata),
+            item.predikat
+        ];
+
+        isi.forEach(nilai => {
+            const td = document.createElement("td");
+            td.textContent = nilai;
+            baris.appendChild(td);
+        });
+
+        tabel.appendChild(baris);
+    });
+}
 
 
-    // Hapus data
-    riwayat.splice(index, 1);
+// ============================================================
+// 16. HALAMAN DATA SISWA GURU
+// ============================================================
 
+async function tampilkanDataGuru() {
+    const tabel = ambilElemen("guruDaftarSiswa");
 
-    // Simpan kembali
-    localStorage.setItem(
-        "edumatch_riwayat",
-        JSON.stringify(riwayat)
+    if (!tabel) return;
+
+    tampilkanPesanKosong(
+        tabel,
+        7,
+        "Memuat data siswa..."
     );
 
+    try {
+        const data = await ambilSemuaDataSiswa();
 
-    // Tutup popup
-    tutupHapus();
+        window.eduMatchDataGuru = data;
 
+        filterDataGuru();
 
-    // Tampilkan ulang tabel
-    tampilkanRiwayat();
+    } catch (error) {
+        console.error("Data siswa gagal dimuat:", error);
 
-
-    // Notifikasi
-    showNotification(
-        "Riwayat Dihapus",
-        "Riwayat analisis " +
-        nama +
-        " berhasil dihapus.",
-        "✓"
-    );
-}
-
-
-
-// =========================================================
-// LOAD RIWAYAT SAAT APLIKASI DIBUKA
-// =========================================================
-
-document.addEventListener(
-    "DOMContentLoaded",
-    function() {
-
-        tampilkanRiwayat();
-
-    }
-);
-
-// =========================================================
-// TOMBOL KELUAR
-// =========================================================
-
-// =========================================================
-// NOTIFIKASI KELUAR EDUMATCH
-// =========================================================
-
-// =========================================================
-// NOTIFIKASI KELUAR EDUMATCH
-// =========================================================
-
-function keluarAplikasi() {
-
-    const overlay = document.getElementById("logoutOverlay");
-
-    if (overlay) {
-        overlay.classList.add("show");
+        tampilkanPesanKosong(
+            tabel,
+            7,
+            "Gagal memuat data siswa. Periksa izin akses guru."
+        );
     }
 }
 
+function filterDataGuru() {
+    const inputUtama = ambilElemen("guruCariSiswa");
+    const inputKedua = ambilElemen("cariSiswa");
+    const filterKelas = ambilElemen("guruFilterKelas");
 
-function tutupLogout() {
+    const kataKunci = [
+        inputUtama?.value || "",
+        inputKedua?.value || ""
+    ]
+    .map(teks => teks.trim().toLowerCase())
+    .filter(Boolean);
 
-    const overlay = document.getElementById("logoutOverlay");
+    const kelasDipilih = (
+        filterKelas?.value || ""
+    ).toLowerCase();
 
-    if (overlay) {
-        overlay.classList.remove("show");
-    }
-}
+    const dataSiswa = window.eduMatchDataGuru || [];
 
+    const hasil = dataSiswa.filter(data => {
+        const nama = String(data.nama || "").toLowerCase();
+        const nis = String(data.nis || "").toLowerCase();
+        const kelas = String(data.kelas || "").toLowerCase();
 
-function konfirmasiLogout() {
+        const cocokKataKunci = kataKunci.every(kata =>
+            nama.includes(kata) ||
+            nis.includes(kata) ||
+            kelas.includes(kata)
+        );
 
-    const overlay = document.getElementById("logoutOverlay");
+        const cocokKelas =
+            !kelasDipilih || kelas === kelasDipilih;
 
-    if (overlay) {
-        overlay.classList.remove("show");
-    }
-
-    // Kembali ke Dashboard
-    showPage("dashboard");
-
-    // Kembalikan tombol Dashboard menjadi aktif
-    document.querySelectorAll(".menu-button").forEach(function(button) {
-
-        button.classList.remove("active");
-
+        return cocokKataKunci && cocokKelas;
     });
 
-    const dashboardButton = document.querySelector(
-        '.menu-button[onclick*="dashboard"]'
-    );
+    tampilkanTabelDataGuru(hasil);
+}
 
-    if (dashboardButton) {
+function tampilkanTabelDataGuru(data) {
+    const tabel = ambilElemen("guruDaftarSiswa");
 
-        dashboardButton.classList.add("active");
+    if (!tabel) return;
 
+    tabel.replaceChildren();
+
+    if (data.length === 0) {
+        tampilkanPesanKosong(
+            tabel,
+            7,
+            "Data siswa tidak ditemukan."
+        );
+        return;
     }
 
-    // Scroll ke bagian atas
-    window.scrollTo({
+    data.forEach((item, index) => {
+        const baris = document.createElement("tr");
 
-        top: 0,
+        const isi = [
+            index + 1,
+            item.nama,
+            item.nis,
+            item.kelas,
+            formatAngka(item.rataRata),
+            item.predikat
+        ];
 
-        behavior: "smooth"
+        isi.forEach(nilai => {
+            const td = document.createElement("td");
+            td.textContent = nilai;
+            baris.appendChild(td);
+        });
 
+        const aksi = document.createElement("td");
+
+        const tombol = document.createElement("button");
+
+        tombol.type = "button";
+        tombol.textContent = "Detail";
+        tombol.className = "detail-button";
+
+        tombol.addEventListener("click", () => {
+        lihatDetailSiswa(item);
     });
 
+        aksi.appendChild(tombol);
+        baris.appendChild(aksi);
+
+        tabel.appendChild(baris);
+    });
+}
+
+// ============================================================
+// 17. DETAIL SISWA UNTUK GURU
+// ============================================================
+
+function lihatDetailSiswa(data) {
+    if (!data) {
+        showNotification(
+            "Data Tidak Ditemukan",
+            "Data siswa tidak ditemukan.",
+            "⚠️"
+        );
+        return;
+    }
+
+    const modal = ambilElemen("modalDetailSiswa");
+
+    if (!modal) return;
+
+    // Semua elemen dicari di dalam modal guru.
+    // Ini mencegah bentrok dengan ID modal riwayat.
+    isiDalamModal(modal, "detailNamaSiswa", data.nama);
+    isiDalamModal(modal, "detailNIS", data.nis);
+    isiDalamModal(modal, "detailKelas", data.kelas);
+    isiDalamModal(modal, "detailRataRata", formatAngka(data.rataRata));
+    isiDalamModal(modal, "detailPredikat", data.predikat);
+
+    isiDalamModal(
+        modal,
+        "guruJumlahMapel",
+        Object.keys(data.nilai || {}).length
+    );
+
+    isiDalamModal(
+        modal,
+        "guruStatRataRata",
+        formatAngka(data.rataRata)
+    );
+
+    isiDalamModal(
+        modal,
+        "guruStatTertinggi",
+        data.nilaiTertinggi
+    );
+
+    isiDalamModal(
+        modal,
+        "guruStatTerendah",
+        data.nilaiTerendah
+    );
+
+    isiDalamModal(
+        modal,
+        "detailTertinggi",
+        `${data.mapelTertinggi} (${data.nilaiTertinggi})`
+    );
+
+    isiDalamModal(
+        modal,
+        "detailTerendah",
+        `${data.mapelTerendah} (${data.nilaiTerendah})`
+    );
+
+    const daftarMapel = modal.querySelector("#detailDaftarNilai");
+
+if (daftarMapel) {
+    daftarMapel.replaceChildren();
+
+    const semuaMapel = Object.entries(data.nilai || {});
+
+    const kolomKiri = document.createElement("div");
+    kolomKiri.className = "kolom-mapel";
+
+    const kolomKanan = document.createElement("div");
+    kolomKanan.className = "kolom-mapel";
+
+    semuaMapel.forEach(([mapel, nilai], index) => {
+        const item = document.createElement("div");
+        item.className = "item-mapel";
+
+        item.innerHTML = `
+            <span class="nomor-mapel">${index + 1}.</span>
+            <span class="nama-mapel"></span>
+            <strong class="nilai-mapel"></strong>
+        `;
+
+        item.querySelector(".nama-mapel").textContent = mapel;
+        item.querySelector(".nilai-mapel").textContent = nilai;
+
+        if (index < 7) {
+            kolomKiri.appendChild(item);
+        } else {
+            kolomKanan.appendChild(item);
+        }
+    });
+
+    daftarMapel.append(kolomKiri, kolomKanan);
+}
+
+    tampilkanGrafik(data.nilai, "detailGrafikNilai");
+
+    modal.classList.add("aktif");
 }
 
 
-// =========================================================
-// HAPUS RIWAYAT ANALISIS
-// =========================================================
+function tutupDetailSiswa() {
+    ambilElemen("modalDetailSiswa")?.classList.remove("aktif");
+}
 
-let indexRiwayatYangDihapus = null;
 
-   
+// ============================================================
+// 18. FITUR PASSWORD
+// ============================================================
+
+function togglePassword(inputId, button) {
+    const input = ambilElemen(inputId);
+
+    if (!input || !button) return;
+
+    const tampil = input.type === "password";
+
+    input.type = tampil ? "text" : "password";
+
+    button.setAttribute(
+        "aria-label",
+        tampil ? "Sembunyikan password" : "Tampilkan password"
+    );
+}
+
+
+// ============================================================
+// 19. RESET PASSWORD
+// ============================================================
+
+async function kirimResetPassword() {
+    if (!cekKoneksiSupabase()) return;
+
+    const email = ambilElemen("loginEmail")?.value.trim();
+
+    if (!email) {
+        tampilkanPesanAuth(
+            "Masukkan email terlebih dahulu."
+        );
+        return;
+    }
+
+    try {
+        const { error } =
+            await window.supabaseClient.auth.resetPasswordForEmail(
+                email,
+                {
+                    redirectTo: window.location.origin
+                }
+            );
+
+        if (error) throw error;
+
+        tampilkanPesanAuth(
+            "Jika email terdaftar, tautan reset password akan dikirim ke email tersebut.",
+            "success"
+        );
+
+    } catch (error) {
+        tampilkanPesanAuth(
+            error.message || "Gagal mengirim reset password."
+        );
+    }
+}
+
+
+// ============================================================
+// 20. NOTIFIKASI
+// ============================================================
+
+function showNotification(judul, pesan, ikon = "success") {
+    document.querySelector(".edu-modal-overlay")?.remove();
+
+    const berhasil =
+        ikon === "success" ||
+        ikon === "✅" ||
+        ikon === "✓";
+
+    const overlay = document.createElement("div");
+    overlay.className = "edu-modal-overlay";
+
+    const modal = document.createElement("div");
+    modal.className = "edu-modal";
+
+    const simbol = document.createElement("div");
+    simbol.className =
+        `edu-modal-check ${berhasil ? "success" : "error"}`;
+
+    simbol.textContent = berhasil ? "✓" : "!";
+
+    const heading = document.createElement("h3");
+    heading.textContent = judul;
+
+    const keterangan = document.createElement("p");
+    keterangan.textContent = pesan;
+
+    const tombol = document.createElement("button");
+    tombol.className = "edu-modal-button";
+    tombol.type = "button";
+    tombol.textContent = "Oke";
+
+    tombol.addEventListener("click", () => {
+        overlay.classList.remove("active");
+
+        setTimeout(() => {
+            overlay.remove();
+        }, 250);
+    });
+
+    modal.append(
+        simbol,
+        heading,
+        keterangan,
+        tombol
+    );
+
+    overlay.appendChild(modal);
+    document.body.appendChild(overlay);
+
+    requestAnimationFrame(() => {
+        overlay.classList.add("active");
+    });
+}
+
+
+// Untuk kompatibilitas tombol HTML lama
+function closeNotification() {
+    document.querySelector(".edu-modal-overlay")?.remove();
+}
+
+
+// ============================================================
+// 21. INISIALISASI INPUT NILAI
+// ============================================================
+
+function inisialisasiInputNilai() {
+    daftarNilai.forEach(mapel => {
+        const input = ambilElemen(mapel.id);
+
+        if (!input) return;
+
+        input.min = 0;
+        input.max = 100;
+        input.step = "any";
+    });
+}
+// ============================================================
+// 22. INISIALISASI AUTENTIKASI
+// ============================================================
+async function inisialisasiAutentikasi() {
+    if (!cekKoneksiSupabase()) {
+        tampilkanPesanAuth(
+            "Supabase belum terhubung. Periksa js/supabase.js."
+        );
+        return;
+    }
+
+    const loginForm = ambilElemen("loginForm");
+
+    if (loginForm && !loginForm.dataset.listenerTerpasang) {
+        loginForm.addEventListener("submit", prosesLogin);
+        loginForm.dataset.listenerTerpasang = "true";
+    }
+
+    // Pantau perubahan status autentikasi
+    window.supabaseClient.auth.onAuthStateChange(
+        (event, session) => {
+           if (event === "SIGNED_OUT") {
+    window.currentEduMatchUser = null;
+    window.currentEduMatchProfile = null;
+    window.eduMatchRiwayat = [];
+    window.eduMatchDataGuru = [];
+
+    bukaHalamanLogin();
+    isiTeks("accountLabel", "");
+}
+        }
+    );
+
+    // Periksa sesi yang masih tersimpan
+    try {
+        const {
+            data: { session },
+            error
+        } = await window.supabaseClient.auth.getSession();
+
+        if (error) throw error;
+
+        if (session?.user) {
+            const profile = await ambilProfil(session.user);
+
+            if (!profile) {
+                throw new Error(
+                    "Profil akun tidak ditemukan di tabel profiles."
+                );
+            }
+
+            jenisLoginAktif =
+                ["guru", "admin"].includes(profile.role)
+                    ? "guru"
+                    : "siswa";
+
+            await terapkanSesi(session.user);
+
+        } else {
+            window.currentEduMatchUser = null;
+            window.currentEduMatchProfile = null;
+
+            document.body.classList.remove(
+                "authenticated",
+                "public-view"
+            );
+
+            document.body.classList.add("auth-locked");
+
+            const layar = ambilElemen("authScreen");
+
+            if (layar) {
+                layar.hidden = false;
+                layar.classList.remove("is-hidden");
+            }
+
+            const tombolLogin = ambilElemen("headerAuthButton");
+
+            if (tombolLogin) {
+                tombolLogin.hidden = false;
+            }
+        }
+
+    } catch (error) {
+        console.error("Inisialisasi sesi gagal:", error);
+
+        tampilkanPesanAuth(
+            error.message || "Gagal memeriksa sesi login."
+        );
+    }
+}
+// ============================================================
+// 23. EVENT LISTENER SAAT HALAMAN DIMUAT
+// ============================================================
+
+document.addEventListener("DOMContentLoaded", function() {
+    updateClock();
+
+    setInterval(updateClock, 1000);
+
+    setInterval(changeSlide, 4000);
+
+    inisialisasiInputNilai();
+
+    pilihJenisLogin("siswa");
+
+    inisialisasiAutentikasi();
+});
+
+// NOTIFIKASI NILAI MAKSIMUM
+let timerNotifikasiNilai;
+
+function tampilkanNotifikasiNilai(pesan = "Nilai maksimum adalah 100!") {
+    const notifikasi = document.getElementById("notifikasiNilai");
+    const teks = document.getElementById("pesanNotifikasiNilai");
+
+    if (!notifikasi || !teks) return;
+
+    teks.textContent = pesan;
+
+    notifikasi.classList.add("aktif");
+
+    clearTimeout(timerNotifikasiNilai);
+
+    timerNotifikasiNilai = setTimeout(() => {
+        notifikasi.classList.remove("aktif");
+    }, 3000);
+}
+
+
+// BATASI INPUT NILAI MAKSIMAL 100
+function validasiNilaiMaksimal(input) {
+    const angka = Number(input.value);
+
+    if (input.value.trim() === "" || !Number.isFinite(angka)) return;
+
+    if (angka > 100) {
+        input.value = 100;
+        tampilkanNotifikasiNilai();
+    }
+}
